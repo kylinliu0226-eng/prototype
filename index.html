@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>末端可视化平台（中型客户）- End-to-End Visibility Platform (Medium)</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel Standalone for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        :root {
+            --font-size: 16px;
+            --background: #ffffff;
+            --foreground: #1a1a1a;
+            --card: #ffffff;
+            --card-foreground: #1a1a1a;
+            --primary: #030213;
+            --primary-foreground: #ffffff;
+            --secondary: #f3f3f5;
+            --secondary-foreground: #030213;
+            --muted: #ececf0;
+            --muted-foreground: #717182;
+            --accent: #e9ebef;
+            --accent-foreground: #030213;
+            --border: rgba(0, 0, 0, 0.1);
+            --radius: 0.625rem;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+            background-color: #f8fafc;
+            color: var(--foreground);
+            font-size: var(--font-size);
+            line-height: 1.5;
+        }
+        
+        h1 { font-size: 1.875rem; font-weight: 500; line-height: 1.5; }
+        h2 { font-size: 1.5rem; font-weight: 500; line-height: 1.5; }
+        h3 { font-size: 1.25rem; font-weight: 500; line-height: 1.5; }
+        h4 { font-size: 1rem; font-weight: 500; line-height: 1.5; }
+        p { font-size: 1rem; font-weight: 400; line-height: 1.5; }
+        
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 9999;
+            max-width: 400px;
+        }
+        
+        .toast {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-top: 8px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            min-width: 320px;
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        .toast-success { border-left: 4px solid #22c55e; }
+        .toast-info { border-left: 4px solid #3b82f6; }
+        .toast-warning { border-left: 4px solid #f59e0b; }
+        .toast-error { border-left: 4px solid #ef4444; }
+        
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        @keyframes slideOut {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(100%); opacity: 0; }
+        }
+        
+        .toast.removing { animation: slideOut 0.3s ease-out; }
+        
+        .signature-pad {
+            border: 2px dashed #cbd5e1;
+            border-radius: 8px;
+            cursor: crosshair;
+            background: #f8fafc;
+        }
+        
+        .signature-pad:hover {
+            border-color: #94a3b8;
+        }
+
+        .eta-badge {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .7; }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <div class="toast-container" id="toast-container"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, createContext, useContext, useRef } = React;
+        
+        // Toast Implementation
+        const showToast = (message, type = 'success', title = '') => {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            
+            const icons = {
+                success: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+                info: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>',
+                warning: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+                error: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>'
+            };
+            
+            toast.innerHTML = `
+                <div class="flex-shrink-0 text-${type === 'success' ? 'green' : type === 'info' ? 'blue' : type === 'warning' ? 'amber' : 'red'}-600">
+                    ${icons[type]}
+                </div>
+                <div class="flex-1">
+                    ${title ? `<div class="font-medium mb-1">${title}</div>` : ''}
+                    <div class="text-sm text-slate-700">${message}</div>
+                </div>
+            `;
+            container.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.classList.add('removing');
+                setTimeout(() => container.removeChild(toast), 300);
+            }, 5000);
+        };
+
+        // Translations (4 languages: zh, en, de, fr)
+        const translations = {
+            platformTitle: { zh: '末端可视化平台', en: 'End-to-End Visibility Platform', de: 'End-to-End-Sichtbarkeitsplattform', fr: 'Plateforme de Visibilité de Bout en Bout' },
+            mediumCustomer: { zh: '中型客户版', en: 'Medium Customer', de: 'Mittelgroßer Kunde', fr: 'Client Moyen' },
+            
+            // Tabs
+            cargoTracking: { zh: '货物追踪', en: 'Cargo Tracking', de: 'Sendungsverfolgung', fr: 'Suivi de Cargaison' },
+            returnManagement: { zh: '退货管理', en: 'Return Management', de: 'Retourenverwaltung', fr: 'Gestion des Retours' },
+            rejectionFeedback: { zh: '拒收反馈', en: 'Rejection Feedback', de: 'Ablehnungsfeedback', fr: 'Retour de Refus' },
+            warehouseVerification: { zh: '入库校验', en: 'Warehouse Verification', de: 'Lagerüberprüfung', fr: 'Vérification d\'Entrepôt' },
+            
+            // Tracking
+            trackingNumber: { zh: '运单号', en: 'Tracking Number', de: 'Sendungsnummer', fr: 'Numéro de Suivi' },
+            currentLocation: { zh: '当前位置', en: 'Current Location', de: 'Aktueller Standort', fr: 'Emplacement Actuel' },
+            deliveryStatus: { zh: '配送状态', en: 'Delivery Status', de: 'Lieferstatus', fr: 'Statut de Livraison' },
+            lastUpdate: { zh: '最后更新', en: 'Last Update', de: 'Letzte Aktualisierung', fr: 'Dernière Mise à Jour' },
+            nextUpdate: { zh: '下次更新', en: 'Next Update', de: 'Nächste Aktualisierung', fr: 'Prochaine Mise à Jour' },
+            updateFrequency5min: { zh: '更新频率：每5分钟', en: 'Update Frequency: Every 5 minutes', de: 'Aktualisierungsfrequenz: Alle 5 Minuten', fr: 'Fréquence de Mise à Jour: Toutes les 5 minutes' },
+            
+            // Status
+            inTransit: { zh: '运输中', en: 'In Transit', de: 'In Transit', fr: 'En Transit' },
+            outForDelivery: { zh: '派送中', en: 'Out for Delivery', de: 'Zur Lieferung', fr: 'En Livraison' },
+            delivered: { zh: '已送达', en: 'Delivered', de: 'Zugestellt', fr: 'Livré' },
+            rejected: { zh: '已拒收', en: 'Rejected', de: 'Abgelehnt', fr: 'Refusé' },
+            returning: { zh: '退货中', en: 'Returning', de: 'Rücksendung', fr: 'Retour en Cours' },
+            
+            // Return Status
+            rejectionReceived: { zh: '已收到拒收通知', en: 'Rejection Notice Received', de: 'Ablehnungsbenachrichtigung Erhalten', fr: 'Avis de Refus Reçu' },
+            warehouseReserved: { zh: '已预留仓位', en: 'Warehouse Reserved', de: 'Lager Reserviert', fr: 'Entrepôt Réservé' },
+            returnLabelGenerated: { zh: '已生成退货单', en: 'Return Label Generated', de: 'Rücksendeetikett Erstellt', fr: 'Étiquette de Retour Générée' },
+            returnedToWarehouse: { zh: '已退货入库', en: 'Returned to Warehouse', de: 'Zum Lager Zurückgegeben', fr: 'Retourné à l\'Entrepôt' },
+            reshipRequested: { zh: '已申请重发', en: 'Reship Requested', de: 'Neuversand Angefordert', fr: 'Réexpédition Demandée' },
+            reshipInProgress: { zh: '重发进行中', en: 'Reship in Progress', de: 'Neuversand in Bearbeitung', fr: 'Réexpédition en Cours' },
+            
+            // Rejection Feedback
+            courierName: { zh: '配送员姓名', en: 'Courier Name', de: 'Kuriername', fr: 'Nom du Coursier' },
+            rejectionReason: { zh: '拒收原因', en: 'Rejection Reason', de: 'Ablehnungsgrund', fr: 'Raison du Refus' },
+            damagedGoods: { zh: '货物破损', en: 'Damaged Goods', de: 'Beschädigte Ware', fr: 'Marchandises Endommagées' },
+            wrongAddress: { zh: '地址错误', en: 'Wrong Address', de: 'Falsche Adresse', fr: 'Mauvaise Adresse' },
+            notNeeded: { zh: '无需此货', en: 'Not Needed', fr: 'Nicht Benötigt', fr: 'Non Nécessaire' },
+            signaturePhoto: { zh: '签字照片', en: 'Signature Photo', de: 'Unterschriftsfoto', fr: 'Photo de Signature' },
+            drawSignature: { zh: '请在此处签名', en: 'Please draw signature here', de: 'Bitte hier unterschreiben', fr: 'Veuillez signer ici' },
+            clearSignature: { zh: '清除', en: 'Clear', de: 'Löschen', fr: 'Effacer' },
+            submitRejection: { zh: '提交拒收反馈', en: 'Submit Rejection Feedback', de: 'Ablehnungsfeedback Senden', fr: 'Soumettre le Retour de Refus' },
+            
+            // Return Details
+            returnNumber: { zh: '退货单号', en: 'Return Number', de: 'Retourennummer', fr: 'Numéro de Retour' },
+            orderNumber: { zh: '订单号', en: 'Order Number', de: 'Bestellnummer', fr: 'Numéro de Commande' },
+            returnAddress: { zh: '退货地址', en: 'Return Address', de: 'Rücksendeadresse', fr: 'Adresse de Retour' },
+            contactPerson: { zh: '联系人', en: 'Contact Person', de: 'Kontaktperson', fr: 'Personne de Contact' },
+            requestReship: { zh: '申请退货重发', en: 'Request Reship', de: 'Neuversand Anfordern', fr: 'Demander Réexpédition' },
+            reshipLimitReached: { zh: '已达重发次数上限', en: 'Reship Limit Reached', de: 'Neuversandlimit Erreicht', fr: 'Limite de Réexpédition Atteinte' },
+            reshipRequested: { zh: '已申请重发', en: 'Reship Requested', de: 'Neuversand Angefordert', fr: 'Réexpédition Demandée' },
+            
+            // ETA
+            estimatedDelivery: { zh: '预计送达时间', en: 'Estimated Delivery', de: 'Voraussichtliche Lieferung', fr: 'Livraison Estimée' },
+            etaAccuracy: { zh: 'ETA误差', en: 'ETA Accuracy', de: 'ETA-Genauigkeit', fr: 'Précision ETA' },
+            within2Hours: { zh: '≤2小时', en: '≤2 hours', de: '≤2 Stunden', fr: '≤2 heures' },
+            etaPredictionBasis: { zh: '查看预测依据', en: 'View Prediction Basis', de: 'Vorhersagebasis Anzeigen', fr: 'Voir la Base de Prédiction' },
+            delayAlert: { zh: '延误预警', en: 'Delay Alert', de: 'Verzögerungswarnung', fr: 'Alerte de Retard' },
+            
+            // Warehouse Verification
+            scanTrackingNumber: { zh: '扫描运单号', en: 'Scan Tracking Number', de: 'Sendungsnummer Scannen', fr: 'Scanner le Numéro de Suivi' },
+            verifyInfo: { zh: '核验信息', en: 'Verify Information', de: 'Informationen Überprüfen', fr: 'Vérifier les Informations' },
+            confirmWarehouse: { zh: '确认入库', en: 'Confirm Warehouse Entry', de: 'Lagereingang Bestätigen', fr: 'Confirmer l\'Entrée en Entrepôt' },
+            reportMismatch: { zh: '报告信息不符', en: 'Report Mismatch', de: 'Unstimmigkeit Melden', fr: 'Signaler une Incohérence' },
+            verificationSuccess: { zh: '入库成功', en: 'Warehouse Entry Successful', de: 'Lagereingang Erfolgreich', fr: 'Entrée en Entrepôt Réussie' },
+            verificationFailed: { zh: '信息不符，已触发异常预警', en: 'Information Mismatch, Alert Triggered', de: 'Informationsunstimmigkeit, Alarm Ausgelöst', fr: 'Incohérence d\'Information, Alerte Déclenchée' },
+            
+            // Messages
+            rejectionSubmitted: { zh: '拒收反馈已提交', en: 'Rejection feedback submitted', de: 'Ablehnungsfeedback gesendet', fr: 'Retour de refus soumis' },
+            autoProcessing: { zh: '系统正在自动处理闭环流程', en: 'System is auto-processing closed-loop workflow', de: 'System verarbeitet automatisch geschlossenen Workflow', fr: 'Le système traite automatiquement le flux de travail en boucle fermée' },
+            warehouseReservedMsg: { zh: '仓储已预留退货仓位', en: 'Warehouse space reserved for return', de: 'Lagerplatz für Rücksendung reserviert', fr: 'Espace d\'entrepôt réservé pour le retour' },
+            returnLabelGeneratedMsg: { zh: '退货单已生成并同步', en: 'Return label generated and synced', de: 'Rücksendeetikett erstellt und synchronisiert', fr: 'Étiquette de retour générée et synchronisée' },
+            reshipRequestedMsg: { zh: '重发申请已提交，系统将在24小时内安排重发', en: 'Reship request submitted, will be processed within 24 hours', de: 'Neuversandanforderung eingereicht, wird innerhalb von 24 Stunden bearbeitet', fr: 'Demande de réexpédition soumise, sera traitée dans les 24 heures' },
+            etaDelayWarning: { zh: 'ETA预警：预计延误超过2小时', en: 'ETA Warning: Estimated delay over 2 hours', de: 'ETA-Warnung: Geschätzte Verzögerung über 2 Stunden', fr: 'Avertissement ETA: Retard estimé de plus de 2 heures' },
+        };
+
+        // Language Context
+        const LanguageContext = createContext();
+
+        const LanguageProvider = ({ children }) => {
+            const [language, setLanguage] = useState('zh');
+            const t = (key) => translations[key]?.[language] || key;
+
+            return (
+                <LanguageContext.Provider value={{ language, setLanguage, t }}>
+                    {children}
+                </LanguageContext.Provider>
+            );
+        };
+
+        const useLanguage = () => useContext(LanguageContext);
+
+        // Icon Components
+        const PackageIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
+        );
+
+        const MapPinIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+        );
+
+        const ClockIcon = () => (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+        );
+
+        const RotateCcwIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+        );
+
+        const CheckCircle2Icon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="m9 12 2 2 4-4"></path>
+            </svg>
+        );
+
+        const AlertTriangleIcon = () => (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+        );
+
+        const ScanIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+                <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+                <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+                <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+                <line x1="7" y1="12" x2="17" y2="12"></line>
+            </svg>
+        );
+
+        const TruckIcon = () => (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"></path>
+                <path d="M15 18H9"></path>
+                <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"></path>
+                <circle cx="17" cy="18" r="2"></circle>
+                <circle cx="7" cy="18" r="2"></circle>
+            </svg>
+        );
+
+        // Language Toggle Component
+        const LanguageToggle = () => {
+            const { language, setLanguage } = useLanguage();
+            const languages = [
+                { code: 'zh', label: '中文' },
+                { code: 'en', label: 'EN' },
+                { code: 'de', label: 'DE' },
+                { code: 'fr', label: 'FR' }
+            ];
+
+            return (
+                <div className="flex gap-1 rounded-lg bg-slate-200 p-1">
+                    {languages.map(lang => (
+                        <button
+                            key={lang.code}
+                            onClick={() => setLanguage(lang.code)}
+                            className={`h-8 px-3 rounded-md transition-colors text-sm ${
+                                language === lang.code
+                                    ? 'bg-white text-slate-900 shadow-sm font-medium'
+                                    : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            {lang.label}
+                        </button>
+                    ))}
+                </div>
+            );
+        };
+
+        // Badge Component
+        const Badge = ({ children, variant = 'default', className = '' }) => {
+            const variants = {
+                default: 'bg-slate-900 text-white',
+                secondary: 'bg-slate-100 text-slate-900',
+                outline: 'border border-slate-300 text-slate-700 bg-white',
+                success: 'bg-green-100 text-green-800 border border-green-200',
+                warning: 'bg-amber-100 text-amber-800 border border-amber-200',
+                danger: 'bg-red-100 text-red-800 border border-red-200'
+            };
+
+            return (
+                <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${variants[variant]} ${className}`}>
+                    {children}
+                </span>
+            );
+        };
+
+        // Progress Component
+        const Progress = ({ value = 0, className = '' }) => {
+            return (
+                <div className={`h-2 w-full overflow-hidden rounded-full bg-slate-200 ${className}`}>
+                    <div
+                        className="h-full bg-slate-900 transition-all duration-500"
+                        style={{ width: `${value}%` }}
+                    />
+                </div>
+            );
+        };
+
+        // Input Component
+        const Input = ({ className = '', ...props }) => {
+            return (
+                <input
+                    className={`w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400 ${className}`}
+                    {...props}
+                />
+            );
+        };
+
+        // Select Component
+        const Select = ({ children, className = '', ...props }) => {
+            return (
+                <select
+                    className={`w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400 bg-white ${className}`}
+                    {...props}
+                >
+                    {children}
+                </select>
+            );
+        };
+
+        // Signature Pad Component
+        const SignaturePad = ({ onSave }) => {
+            const canvasRef = useRef(null);
+            const [isDrawing, setIsDrawing] = useState(false);
+            const { t } = useLanguage();
+
+            useEffect(() => {
+                const canvas = canvasRef.current;
+                if (canvas) {
+                    const ctx = canvas.getContext('2d');
+                    ctx.strokeStyle = '#000';
+                    ctx.lineWidth = 2;
+                    ctx.lineCap = 'round';
+                }
+            }, []);
+
+            const startDrawing = (e) => {
+                const canvas = canvasRef.current;
+                const rect = canvas.getBoundingClientRect();
+                const ctx = canvas.getContext('2d');
+                ctx.beginPath();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                ctx.moveTo(x, y);
+                setIsDrawing(true);
+            };
+
+            const draw = (e) => {
+                if (!isDrawing) return;
+                const canvas = canvasRef.current;
+                const rect = canvas.getBoundingClientRect();
+                const ctx = canvas.getContext('2d');
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            };
+
+            const stopDrawing = () => {
+                setIsDrawing(false);
+                if (onSave && canvasRef.current) {
+                    onSave(canvasRef.current.toDataURL());
+                }
+            };
+
+            const clearCanvas = () => {
+                const canvas = canvasRef.current;
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                if (onSave) onSave(null);
+            };
+
+            return (
+                <div>
+                    <canvas
+                        ref={canvasRef}
+                        width={400}
+                        height={200}
+                        className="signature-pad w-full"
+                        onMouseDown={startDrawing}
+                        onMouseMove={draw}
+                        onMouseUp={stopDrawing}
+                        onMouseLeave={stopDrawing}
+                    />
+                    <button
+                        onClick={clearCanvas}
+                        className="mt-2 px-3 py-1 text-sm text-slate-600 hover:text-slate-900 border border-slate-300 rounded-md"
+                    >
+                        {t('clearSignature')}
+                    </button>
+                </div>
+            );
+        };
+
+        // Rejection Feedback Component
+        const RejectionFeedback = () => {
+            const { t } = useLanguage();
+            const [courierName, setCourierName] = useState('');
+            const [trackingNumber, setTrackingNumber] = useState('');
+            const [rejectionReason, setRejectionReason] = useState('damaged');
+            const [signature, setSignature] = useState(null);
+
+            const handleSubmit = () => {
+                if (!courierName || !trackingNumber || !signature) {
+                    showToast(t('Please fill all fields'), 'warning');
+                    return;
+                }
+
+                showToast(t('rejectionSubmitted'), 'success');
+                
+                // Simulate auto-processing
+                setTimeout(() => {
+                    showToast(t('autoProcessing'), 'info', '15分钟内 / Within 15min');
+                }, 1000);
+
+                setTimeout(() => {
+                    showToast(t('warehouseReservedMsg'), 'success', '5分钟内 / Within 5min');
+                }, 5000);
+
+                setTimeout(() => {
+                    showToast(t('returnLabelGeneratedMsg'), 'success', '10分钟内 / Within 10min');
+                }, 10000);
+
+                // Clear form
+                setCourierName('');
+                setTrackingNumber('');
+                setRejectionReason('damaged');
+                setSignature(null);
+            };
+
+            return (
+                <div className="space-y-6">
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                        <div className="flex gap-2">
+                            <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="16" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            </svg>
+                            <div className="text-sm text-blue-900">
+                                <div className="font-medium mb-1">配送员APP模拟 / Courier APP Simulation</div>
+                                <div>提交后将触发15分钟自动闭环流程 / Auto-processing within 15 minutes</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="grid gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">
+                                {t('courierName')}
+                            </label>
+                            <Input
+                                value={courierName}
+                                onChange={(e) => setCourierName(e.target.value)}
+                                placeholder="John Smith"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">
+                                {t('trackingNumber')}
+                            </label>
+                            <Input
+                                value={trackingNumber}
+                                onChange={(e) => setTrackingNumber(e.target.value)}
+                                placeholder="SF1234567890CN"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">
+                                {t('rejectionReason')}
+                            </label>
+                            <Select value={rejectionReason} onChange={(e) => setRejectionReason(e.target.value)}>
+                                <option value="damaged">{t('damagedGoods')}</option>
+                                <option value="wrong_address">{t('wrongAddress')}</option>
+                                <option value="not_needed">{t('notNeeded')}</option>
+                            </Select>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">
+                                {t('signaturePhoto')}
+                            </label>
+                            <div className="text-sm text-slate-500 mb-2">{t('drawSignature')}</div>
+                            <SignaturePad onSave={setSignature} />
+                        </div>
+
+                        <button
+                            onClick={handleSubmit}
+                            className="w-full bg-slate-900 text-white py-3 rounded-lg hover:bg-slate-800 transition-colors font-medium"
+                        >
+                            {t('submitRejection')}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // Warehouse Verification Component
+        const WarehouseVerification = () => {
+            const { t } = useLanguage();
+            const [scanInput, setScanInput] = useState('');
+            const [verificationResult, setVerificationResult] = useState(null);
+
+            const mockReturnData = {
+                'RT2025110701': {
+                    returnNumber: 'RT2025110701',
+                    orderNumber: 'ORD2025110501',
+                    trackingNumber: 'SF1234567890CN',
+                    valid: true
+                },
+                'RT2025110702': {
+                    returnNumber: 'RT2025110702',
+                    orderNumber: 'ORD2025110602',
+                    trackingNumber: 'JD9876543210CN',
+                    valid: false
+                }
+            };
+
+            const handleVerify = () => {
+                const data = mockReturnData[scanInput];
+                if (data) {
+                    setVerificationResult(data);
+                } else {
+                    showToast('未找到该退货单 / Return not found', 'error');
+                }
+            };
+
+            const handleConfirm = () => {
+                if (verificationResult.valid) {
+                    showToast(t('verificationSuccess'), 'success');
+                    // Update system
+                    setTimeout(() => {
+                        showToast('已推送通知至客户 / Customer notified', 'info');
+                    }, 1000);
+                } else {
+                    showToast(t('verificationFailed'), 'error');
+                    setTimeout(() => {
+                        showToast('已通知运营团队介入 / Operations team notified', 'warning');
+                    }, 1000);
+                }
+                setScanInput('');
+                setVerificationResult(null);
+            };
+
+            const handleReportMismatch = () => {
+                showToast(t('verificationFailed'), 'error');
+                setTimeout(() => {
+                    showToast('异常预警已触发，运营团队将在30分钟内联系 / Alert triggered, ops team will contact within 30min', 'warning');
+                }, 1000);
+                setScanInput('');
+                setVerificationResult(null);
+            };
+
+            return (
+                <div className="space-y-6">
+                    <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
+                        <div className="flex gap-2">
+                            <svg className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="16" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            </svg>
+                            <div className="text-sm text-purple-900">
+                                <div className="font-medium mb-1">仓储人员操作模拟 / Warehouse Staff Simulation</div>
+                                <div>扫码核验退货单信息 / Scan to verify return information</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="space-y-4">
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">
+                                <div className="flex items-center gap-2">
+                                    <ScanIcon />
+                                    {t('scanTrackingNumber')}
+                                </div>
+                            </label>
+                            <div className="flex gap-2">
+                                <Input
+                                    value={scanInput}
+                                    onChange={(e) => setScanInput(e.target.value)}
+                                    placeholder="RT2025110701"
+                                    className="flex-1"
+                                />
+                                <button
+                                    onClick={handleVerify}
+                                    className="px-4 py-2 bg-slate-900 text-white rounded-md hover:bg-slate-800"
+                                >
+                                    {t('verifyInfo')}
+                                </button>
+                            </div>
+                            <div className="mt-2 text-xs text-slate-500">
+                                测试数据 / Test: RT2025110701 (正常 / Valid), RT2025110702 (异常 / Invalid)
+                            </div>
+                        </div>
+
+                        {verificationResult && (
+                            <div className={`border rounded-lg p-4 ${verificationResult.valid ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                                <div className="space-y-3">
+                                    <div className="flex items-center gap-2">
+                                        {verificationResult.valid ? (
+                                            <CheckCircle2Icon />
+                                        ) : (
+                                            <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <circle cx="12" cy="12" r="10"></circle>
+                                                <line x1="15" y1="9" x2="9" y2="15"></line>
+                                                <line x1="9" y1="9" x2="15" y2="15"></line>
+                                            </svg>
+                                        )}
+                                        <span className={`font-medium ${verificationResult.valid ? 'text-green-900' : 'text-red-900'}`}>
+                                            {verificationResult.valid ? '信息一致 / Information Match' : '信息不符 / Information Mismatch'}
+                                        </span>
+                                    </div>
+                                    
+                                    <div className="grid grid-cols-2 gap-3 text-sm">
+                                        <div>
+                                            <div className="text-slate-600">{t('returnNumber')}</div>
+                                            <div className="font-medium">{verificationResult.returnNumber}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-slate-600">{t('orderNumber')}</div>
+                                            <div className="font-medium">{verificationResult.orderNumber}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-slate-600">{t('trackingNumber')}</div>
+                                            <div className="font-medium">{verificationResult.trackingNumber}</div>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex gap-2 pt-2">
+                                        {verificationResult.valid ? (
+                                            <button
+                                                onClick={handleConfirm}
+                                                className="flex-1 bg-green-600 text-white py-2 rounded-md hover:bg-green-700"
+                                            >
+                                                {t('confirmWarehouse')}
+                                            </button>
+                                        ) : (
+                                            <button
+                                                onClick={handleReportMismatch}
+                                                className="flex-1 bg-red-600 text-white py-2 rounded-md hover:bg-red-700"
+                                            >
+                                                {t('reportMismatch')}
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // Shipment Tracker Component (5-min updates)
+        const ShipmentTracker = () => {
+            const { t, language } = useLanguage();
+            
+            const mockShipments = [
+                {
+                    id: '1',
+                    trackingNumber: 'SF1234567890CN',
+                    currentLocation: '深圳分拨中心',
+                    status: 'in_transit',
+                    eta: new Date(Date.now() + 4 * 60 * 60 * 1000),
+                    etaAccuracy: 1.5,
+                    lastUpdate: new Date()
+                },
+                {
+                    id: '2',
+                    trackingNumber: 'DHL9876543210US',
+                    currentLocation: 'New York Distribution Center',
+                    status: 'out_for_delivery',
+                    eta: new Date(Date.now() + 2 * 60 * 60 * 1000),
+                    etaAccuracy: 0.5,
+                    lastUpdate: new Date()
+                },
+                {
+                    id: '3',
+                    trackingNumber: 'USPS5555666677',
+                    currentLocation: 'Los Angeles Hub',
+                    status: 'returning',
+                    eta: new Date(Date.now() + 6 * 60 * 60 * 1000),
+                    etaAccuracy: 1.8,
+                    lastUpdate: new Date()
+                }
+            ];
+
+            const [shipments, setShipments] = useState(mockShipments);
+            const [countdown, setCountdown] = useState(300); // 5 minutes
+
+            useEffect(() => {
+                const timer = setInterval(() => {
+                    setCountdown((prev) => (prev <= 1 ? 300 : prev - 1));
+                }, 1000);
+                return () => clearInterval(timer);
+            }, []);
+
+            useEffect(() => {
+                const updateTimer = setInterval(() => {
+                    setShipments((prev) => prev.map(s => ({
+                        ...s,
+                        lastUpdate: new Date()
+                    })));
+                    showToast(language === 'zh' ? '货物位置已更新' : 'Shipment locations updated', 'success');
+                }, 300000); // 5 minutes
+
+                return () => clearInterval(updateTimer);
+            }, [language]);
+
+            const getStatusBadge = (status) => {
+                const config = {
+                    in_transit: { variant: 'default', label: t('inTransit') },
+                    out_for_delivery: { variant: 'secondary', label: t('outForDelivery') },
+                    delivered: { variant: 'success', label: t('delivered') },
+                    rejected: { variant: 'danger', label: t('rejected') },
+                    returning: { variant: 'warning', label: t('returning') }
+                };
+                return <Badge variant={config[status].variant}>{config[status].label}</Badge>;
+            };
+
+            const formatTime = (seconds) => {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}:${secs.toString().padStart(2, '0')}`;
+            };
+
+            const formatETA = (date) => {
+                return date.toLocaleString(language === 'zh' ? 'zh-CN' : language === 'de' ? 'de-DE' : language === 'fr' ? 'fr-FR' : 'en-US', {
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            };
+
+            return (
+                <div className="space-y-4">
+                    <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg border border-blue-200">
+                        <div className="flex items-center gap-2 text-blue-900">
+                            <ClockIcon />
+                            <span className="text-sm">{t('nextUpdate')}</span>
+                        </div>
+                        <span className="text-blue-700 font-medium">{formatTime(countdown)}</span>
+                    </div>
+
+                    <div className="space-y-4">
+                        {shipments.map((shipment) => (
+                            <div key={shipment.id} className="p-4 border border-slate-200 rounded-lg hover:border-slate-300 transition-colors bg-white">
+                                <div className="space-y-4">
+                                    <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+                                        <div className="flex-1 space-y-3">
+                                            <div className="flex items-center gap-3">
+                                                <PackageIcon />
+                                                <div>
+                                                    <div className="text-slate-500 text-sm">{t('trackingNumber')}</div>
+                                                    <div className="text-slate-900 font-medium">{shipment.trackingNumber}</div>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-start gap-3">
+                                                <MapPinIcon />
+                                                <div>
+                                                    <div className="text-slate-500 text-sm">{t('currentLocation')}</div>
+                                                    <div className="text-slate-900 font-medium">{shipment.currentLocation}</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-col items-start md:items-end gap-2">
+                                            {getStatusBadge(shipment.status)}
+                                            <div className="text-sm text-slate-500">
+                                                {t('lastUpdate')}: {shipment.lastUpdate.toLocaleTimeString()}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* ETA Section */}
+                                    <div className="border-t pt-3">
+                                        <div className="flex items-start justify-between gap-4">
+                                            <div className="flex-1">
+                                                <div className="flex items-center gap-2 mb-1">
+                                                    <ClockIcon />
+                                                    <span className="text-sm font-medium text-slate-700">{t('estimatedDelivery')}</span>
+                                                </div>
+                                                <div className="text-slate-900">{formatETA(shipment.eta)}</div>
+                                            </div>
+                                            <div className="text-right">
+                                                <div className="text-sm text-slate-600 mb-1">{t('etaAccuracy')}</div>
+                                                <Badge variant={shipment.etaAccuracy <= 2 ? 'success' : 'warning'} className="eta-badge">
+                                                    ±{shipment.etaAccuracy}h {shipment.etaAccuracy <= 2 ? '✓' : '⚠'}
+                                                </Badge>
+                                            </div>
+                                        </div>
+                                        {shipment.etaAccuracy > 2 && (
+                                            <div className="mt-2 flex items-start gap-2 p-2 bg-amber-50 border border-amber-200 rounded text-sm text-amber-900">
+                                                <AlertTriangleIcon />
+                                                <span>{t('etaDelayWarning')}</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        // Return Tracker Component
+        const ReturnTracker = () => {
+            const { t, language } = useLanguage();
+
+            const [returns, setReturns] = useState([
+                {
+                    id: '1',
+                    returnNumber: 'RT2025110701',
+                    orderNumber: 'ORD2025110501',
+                    trackingNumber: 'SF1234567890CN',
+                    status: 'returned_to_warehouse',
+                    rejectionReason: 'damaged',
+                    returnAddress: '深圳市南山区科技园 / Shenzhen Nanshan Tech Park',
+                    contactPerson: '张伟 / Zhang Wei',
+                    reshipRequested: false,
+                    reshipCount: 0,
+                    createdAt: new Date('2025-11-05T10:30:00'),
+                    progressSteps: [
+                        { status: 'rejection_received', timestamp: new Date('2025-11-05T10:30:00'), completed: true },
+                        { status: 'warehouse_reserved', timestamp: new Date('2025-11-05T10:35:00'), completed: true },
+                        { status: 'return_label_generated', timestamp: new Date('2025-11-05T10:40:00'), completed: true },
+                        { status: 'returned_to_warehouse', timestamp: new Date('2025-11-07T09:15:00'), completed: true }
+                    ]
+                },
+                {
+                    id: '2',
+                    returnNumber: 'RT2025110702',
+                    orderNumber: 'ORD2025110602',
+                    trackingNumber: 'DHL9876543210US',
+                    status: 'return_label_generated',
+                    rejectionReason: 'wrong_address',
+                    returnAddress: 'New York Warehouse, 123 Main St',
+                    contactPerson: 'John Smith',
+                    reshipRequested: false,
+                    reshipCount: 0,
+                    createdAt: new Date('2025-11-06T15:00:00'),
+                    progressSteps: [
+                        { status: 'rejection_received', timestamp: new Date('2025-11-06T15:00:00'), completed: true },
+                        { status: 'warehouse_reserved', timestamp: new Date('2025-11-06T15:05:00'), completed: true },
+                        { status: 'return_label_generated', timestamp: new Date('2025-11-06T15:10:00'), completed: true },
+                        { status: 'returned_to_warehouse', timestamp: new Date(), completed: false }
+                    ]
+                }
+            ]);
+
+            const getRejectionReasonLabel = (reason) => {
+                const labels = {
+                    damaged: t('damagedGoods'),
+                    wrong_address: t('wrongAddress'),
+                    not_needed: t('notNeeded')
+                };
+                return labels[reason] || reason;
+            };
+
+            const handleRequestReship = (returnId) => {
+                setReturns(prev => prev.map(ret => {
+                    if (ret.id === returnId && ret.reshipCount < 1) {
+                        showToast(t('reshipRequestedMsg'), 'success');
+                        return {
+                            ...ret,
+                            reshipRequested: true,
+                            reshipCount: ret.reshipCount + 1,
+                            status: 'reship_requested'
+                        };
+                    }
+                    return ret;
+                }));
+            };
+
+            const getStatusBadge = (status) => {
+                const config = {
+                    rejection_received: { variant: 'outline', label: t('rejectionReceived') },
+                    warehouse_reserved: { variant: 'secondary', label: t('warehouseReserved') },
+                    return_label_generated: { variant: 'default', label: t('returnLabelGenerated') },
+                    returned_to_warehouse: { variant: 'success', label: t('returnedToWarehouse') },
+                    reship_requested: { variant: 'warning', label: t('reshipRequested') }
+                };
+                return <Badge variant={config[status]?.variant || 'outline'}>{config[status]?.label || status}</Badge>;
+            };
+
+            const getProgressPercentage = (steps) => {
+                const completedSteps = steps.filter((step) => step.completed).length;
+                return (completedSteps / steps.length) * 100;
+            };
+
+            const formatDateTime = (date) => {
+                return date.toLocaleString(language === 'zh' ? 'zh-CN' : language === 'de' ? 'de-DE' : language === 'fr' ? 'fr-FR' : 'en-US', {
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            };
+
+            return (
+                <div className="space-y-6">
+                    {returns.map((returnOrder) => (
+                        <div key={returnOrder.id} className="p-5 border border-slate-200 rounded-lg bg-white hover:border-slate-300 transition-colors">
+                            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+                                <div className="space-y-2">
+                                    <div className="flex items-center gap-3">
+                                        <RotateCcwIcon />
+                                        <div>
+                                            <div className="text-slate-500 text-sm">{t('returnNumber')}</div>
+                                            <div className="text-slate-900 font-medium">{returnOrder.returnNumber}</div>
+                                        </div>
+                                    </div>
+                                    <div className="text-sm text-slate-600">
+                                        {t('orderNumber')}: {returnOrder.orderNumber}
+                                    </div>
+                                </div>
+                                {getStatusBadge(returnOrder.status)}
+                            </div>
+
+                            <div className="mb-6">
+                                <Progress value={getProgressPercentage(returnOrder.progressSteps)} />
+                            </div>
+
+                            {/* Return Details */}
+                            <div className="grid md:grid-cols-2 gap-4 mb-6 p-4 bg-slate-50 rounded-lg">
+                                <div>
+                                    <div className="text-sm text-slate-600">{t('rejectionReason')}</div>
+                                    <div className="font-medium">{getRejectionReasonLabel(returnOrder.rejectionReason)}</div>
+                                </div>
+                                <div>
+                                    <div className="text-sm text-slate-600">{t('trackingNumber')}</div>
+                                    <div className="font-medium">{returnOrder.trackingNumber}</div>
+                                </div>
+                                <div>
+                                    <div className="text-sm text-slate-600">{t('returnAddress')}</div>
+                                    <div className="font-medium text-sm">{returnOrder.returnAddress}</div>
+                                </div>
+                                <div>
+                                    <div className="text-sm text-slate-600">{t('contactPerson')}</div>
+                                    <div className="font-medium">{returnOrder.contactPerson}</div>
+                                </div>
+                            </div>
+
+                            {/* Progress Steps */}
+                            <div className="space-y-3 mb-6">
+                                {returnOrder.progressSteps.map((step, index) => (
+                                    <div
+                                        key={index}
+                                        className={`flex items-start gap-3 pb-3 ${
+                                            index < returnOrder.progressSteps.length - 1 ? 'border-b border-slate-100' : ''
+                                        }`}
+                                    >
+                                        <div className="mt-1">
+                                            {step.completed ? (
+                                                <CheckCircle2Icon />
+                                            ) : (
+                                                <div className="h-5 w-5 rounded-full border-2 border-slate-300" />
+                                            )}
+                                        </div>
+                                        <div className="flex-1">
+                                            <div className={step.completed ? 'text-slate-900' : 'text-slate-400'}>
+                                                {step.status === 'rejection_received' && t('rejectionReceived')}
+                                                {step.status === 'warehouse_reserved' && t('warehouseReserved')}
+                                                {step.status === 'return_label_generated' && t('returnLabelGenerated')}
+                                                {step.status === 'returned_to_warehouse' && t('returnedToWarehouse')}
+                                            </div>
+                                            {step.completed && (
+                                                <div className="text-sm text-slate-500 mt-1">
+                                                    {formatDateTime(step.timestamp)}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Reship Button */}
+                            {returnOrder.status === 'returned_to_warehouse' && (
+                                <div className="border-t pt-4">
+                                    <button
+                                        onClick={() => handleRequestReship(returnOrder.id)}
+                                        disabled={returnOrder.reshipRequested || returnOrder.reshipCount >= 1}
+                                        className={`w-full py-3 rounded-lg font-medium transition-colors flex items-center justify-center gap-2 ${
+                                            returnOrder.reshipRequested || returnOrder.reshipCount >= 1
+                                                ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                                : 'bg-blue-600 text-white hover:bg-blue-700'
+                                        }`}
+                                    >
+                                        <TruckIcon />
+                                        {returnOrder.reshipRequested ? t('reshipRequested') : returnOrder.reshipCount >= 1 ? t('reshipLimitReached') : t('requestReship')}
+                                    </button>
+                                    {!returnOrder.reshipRequested && returnOrder.reshipCount < 1 && (
+                                        <div className="text-sm text-slate-500 text-center mt-2">
+                                            1次/单限制 / 1 reship per order limit
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            );
+        };
+
+        // Main App Component
+        const App = () => {
+            const { t } = useLanguage();
+            const [activeTab, setActiveTab] = useState('tracking');
+
+            const tabs = [
+                { id: 'tracking', label: t('cargoTracking'), icon: PackageIcon },
+                { id: 'returns', label: t('returnManagement'), icon: RotateCcwIcon },
+                { id: 'rejection', label: t('rejectionFeedback'), icon: TruckIcon },
+                { id: 'verification', label: t('warehouseVerification'), icon: ScanIcon }
+            ];
+
+            return (
+                <div className="min-h-screen bg-slate-50">
+                    <div className="container mx-auto p-4 md:p-6 lg:p-8 max-w-7xl">
+                        <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6 gap-4">
+                            <div>
+                                <h1 className="text-slate-900 mb-1">{t('platformTitle')}</h1>
+                                <p className="text-slate-600">{t('mediumCustomer')}</p>
+                            </div>
+                            <LanguageToggle />
+                        </div>
+
+                        <div className="space-y-6">
+                            <div className="inline-flex h-auto items-center justify-start rounded-xl p-1 bg-slate-200 flex-wrap gap-1">
+                                {tabs.map(tab => {
+                                    const Icon = tab.icon;
+                                    return (
+                                        <button
+                                            key={tab.id}
+                                            onClick={() => setActiveTab(tab.id)}
+                                            className={`inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all ${
+                                                activeTab === tab.id
+                                                    ? 'bg-white text-slate-900 shadow-sm'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <Icon />
+                                            <span className="hidden sm:inline">{tab.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="bg-white rounded-xl border border-slate-200 p-6">
+                                {activeTab === 'tracking' && (
+                                    <>
+                                        <div className="mb-6">
+                                            <h2 className="text-slate-900 mb-2">{t('cargoTracking')}</h2>
+                                            <p className="text-slate-600 text-sm">{t('updateFrequency5min')}</p>
+                                        </div>
+                                        <ShipmentTracker />
+                                    </>
+                                )}
+
+                                {activeTab === 'returns' && (
+                                    <>
+                                        <div className="mb-6">
+                                            <h2 className="text-slate-900 mb-2">{t('returnManagement')}</h2>
+                                            <p className="text-slate-600 text-sm">
+                                                查看退货详情，可申请退货重发（1次/单） / View details, request reship (1/order)
+                                            </p>
+                                        </div>
+                                        <ReturnTracker />
+                                    </>
+                                )}
+
+                                {activeTab === 'rejection' && (
+                                    <>
+                                        <div className="mb-6">
+                                            <h2 className="text-slate-900 mb-2">{t('rejectionFeedback')}</h2>
+                                            <p className="text-slate-600 text-sm">
+                                                配送员录入拒收信息 / Courier rejection entry
+                                            </p>
+                                        </div>
+                                        <RejectionFeedback />
+                                    </>
+                                )}
+
+                                {activeTab === 'verification' && (
+                                    <>
+                                        <div className="mb-6">
+                                            <h2 className="text-slate-900 mb-2">{t('warehouseVerification')}</h2>
+                                            <p className="text-slate-600 text-sm">
+                                                仓储人员扫码核验退货信息 / Warehouse staff verify returns
+                                            </p>
+                                        </div>
+                                        <WarehouseVerification />
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Render App
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(
+            <LanguageProvider>
+                <App />
+            </LanguageProvider>
+        );
+    </script>
+</body>
+</html>
